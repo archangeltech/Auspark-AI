@@ -282,7 +282,7 @@ const App: React.FC = () => {
       setState(prev => ({ 
         ...prev, 
         isLoading: false, 
-        error: "Analysis failed. Please try again."
+        error: err?.message || "Analysis failed. Please try again."
       }));
     }
   };
