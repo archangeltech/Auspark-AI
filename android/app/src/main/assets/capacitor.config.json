@@ -1,0 +1,14 @@
+{
+	"appId": "com.parkingsignreader.app",
+	"appName": "Parking Sign Reader",
+	"webDir": "dist",
+	"bundledWebRuntime": false,
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"Camera": {
+			"presentationStyle": "fullscreen"
+		}
+	}
+}

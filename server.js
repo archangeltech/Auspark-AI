@@ -80,7 +80,7 @@ const server = http.createServer((req, res) => {
 
 // Important: Listen on 0.0.0.0 for containerized environments
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Parking Sign Reader Server v1.1.1`);
+  console.log(`🚀 Parking Sign Reader Server v1.1.4`);
   console.log(`Port: ${PORT}`);
   console.log(`Host: 0.0.0.0`);
 });

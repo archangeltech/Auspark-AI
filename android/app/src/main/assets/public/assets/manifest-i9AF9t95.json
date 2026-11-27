@@ -1,0 +1,37 @@
+
+{
+  "short_name": "Sign Reader",
+  "name": "Parking Sign Reader - Interpreter",
+  "description": "AI-powered interpreter for Australian parking signs. Know instantly if you can park now.",
+  "categories": ["utilities", "navigation", "travel"],
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan Sign",
+      "short_name": "Scan",
+      "description": "Instantly scan a new parking sign",
+      "url": "/",
+      "icons": [{ "src": "/logo.svg", "sizes": "192x192" }]
+    }
+  ],
+  "start_url": ".",
+  "background_color": "#ffffff",
+  "display": "standalone",
+  "scope": "/",
+  "theme_color": "#10b981",
+  "orientation": "portrait",
+  "prefer_related_applications": false
+}
