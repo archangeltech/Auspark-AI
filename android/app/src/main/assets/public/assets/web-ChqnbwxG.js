@@ -1,4 +1,4 @@
-import { W as WebPlugin } from "./index-BEUXKbgy.js";
+import { W as WebPlugin } from "./index-D_NTvG4K.js";
 import "./vendor-fNNF5_dL.js";
 class GeolocationWeb extends WebPlugin {
   constructor() {

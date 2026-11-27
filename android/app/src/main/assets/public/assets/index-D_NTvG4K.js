@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-C8M8Dd9U.js","assets/vendor-fNNF5_dL.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-ChqnbwxG.js","assets/vendor-fNNF5_dL.js"])))=>i.map(i=>d[i]);
 import { r as requireReact, g as getDefaultExportFromCjs, a as requireReactDom, c as createClient } from "./vendor-fNNF5_dL.js";
 (function polyfill() {
   const relList = document.createElement("link").relList;
@@ -12541,7 +12541,7 @@ function f(t = false) {
   typeof window > "u" || (window.CapacitorUtils = window.CapacitorUtils || {}, window.Capacitor !== void 0 && !t ? s(window) : window.cordova !== void 0 && u(window));
 }
 const Geolocation = registerPlugin("Geolocation", {
-  web: () => __vitePreload(() => import("./web-C8M8Dd9U.js"), true ? __vite__mapDeps([0,1]) : void 0).then((m) => new m.GeolocationWeb())
+  web: () => __vitePreload(() => import("./web-ChqnbwxG.js"), true ? __vite__mapDeps([0,1]) : void 0).then((m) => new m.GeolocationWeb())
 });
 f();
 var Style;
@@ -14006,9 +14006,22 @@ const HowToUseModal = ({ isOpen, onClose }) => {
     ] })
   ] });
 };
+const getInterpretEndpoint = () => {
+  const configuredBaseUrl = "".trim().replace(/\/+$/, "");
+  if (configuredBaseUrl) {
+    return `${configuredBaseUrl}/api/interpret-sign`;
+  }
+  if (Capacitor.isNativePlatform()) {
+    throw new Error(
+      "Mobile backend URL is not configured. Set VITE_API_BASE_URL to your deployed server URL, rebuild, and run npx cap sync android."
+    );
+  }
+  return "/api/interpret-sign";
+};
 const interpretParkingSign = async (base64Image, currentTime, userDay, profile, location) => {
+  const endpoint = getInterpretEndpoint();
   try {
-    const response = await fetch("/api/interpret-sign", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -14021,10 +14034,17 @@ const interpretParkingSign = async (base64Image, currentTime, userDay, profile, 
         location
       })
     });
-    const data = await response.json().catch(() => null);
+    const contentType = response.headers.get("content-type") || "";
+    const isJson = contentType.includes("application/json");
+    const data = isJson ? await response.json().catch(() => null) : null;
     if (!response.ok) {
       const message = (data == null ? void 0 : data.error) || `Server returned error (${response.status}). Please try again.`;
       throw new Error(message);
+    }
+    if (!isJson) {
+      throw new Error(
+        "The backend endpoint returned an HTML page instead of JSON. Ensure the Node server (server.ts) is running and VITE_API_BASE_URL points to it."
+      );
     }
     if (!data) {
       throw new Error("The AI didn't give an answer. Please try again.");
