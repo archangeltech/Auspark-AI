@@ -45,7 +45,17 @@ export const interpretParkingSign = async (
 
     const contentType = response.headers.get("content-type") || "";
     const isJson = contentType.includes("application/json");
-    const data = isJson ? await response.json().catch(() => null) : null;
+    const rawBody = await response.text().catch(() => "");
+    let data: (ParkingInterpretation & { error?: string }) | null = null;
+    let parseFailed = false;
+
+    if (isJson && rawBody.trim()) {
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        parseFailed = true;
+      }
+    }
 
     if (!response.ok) {
       const message =
@@ -60,11 +70,19 @@ export const interpretParkingSign = async (
       );
     }
 
-    if (!data) {
-      throw new Error("The AI didn't give an answer. Please try again.");
+    if (!rawBody.trim()) {
+      throw new Error(
+        "The server returned an empty response. Please try again."
+      );
     }
 
-    return data as ParkingInterpretation;
+    if (parseFailed || !data) {
+      throw new Error(
+        "The server returned an invalid response. Please try again."
+      );
+    }
+
+    return data;
   } catch (error: unknown) {
     if (error instanceof TypeError) {
       throw new Error(

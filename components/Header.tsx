@@ -16,12 +16,11 @@ const Header: React.FC<HeaderProps> = ({ onOpenLegal, onEditProfile, onOpenSetti
         aria-label="Home"
       >
         <div className="w-12 h-12 flex items-center justify-center">
-          <svg width="40" height="40" viewBox="-4 -4 108 108" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M50 95C50 95 90 60 90 35C90 12 72 0 50 0C28 0 10 12 10 35C10 60 50 95 50 95Z" fill="#10B981" stroke="black" strokeWidth="4" strokeLinejoin="round"/>
-            <circle cx="50" cy="35" r="28" fill="#F1F5F9" stroke="black" strokeWidth="4"/>
-            <circle cx="50" cy="35" r="20" fill="#A7F3D0" stroke="black" strokeWidth="4"/>
-            <text x="50" y="44" textAnchor="middle" fontVariant="all-small-caps" fontWeight="900" fontSize="28" fill="black">P</text>
-          </svg>
+          <img
+            src="/assets/aistudio/P_logo_small_03e9d8b5.png"
+            alt="Parking Sign Reader logo"
+            className="w-11 h-11 object-contain"
+          />
         </div>
         <div className="flex flex-col text-left">
           <h1 className="text-base font-black tracking-tight text-slate-900 leading-none">

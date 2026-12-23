@@ -77,6 +77,28 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: "15mb" }));
+  app.use(
+    (
+      err: { status?: number; type?: string; message?: string },
+      req: Request,
+      res: Response,
+      next: (err?: unknown) => void
+    ) => {
+      if (req.path.startsWith("/api/") && err) {
+        if (err.type === "entity.too.large") {
+          res.status(413).json({
+            error: "The photo is too large to analyze. Please try a smaller photo.",
+          });
+          return;
+        }
+        res.status(err.status || 400).json({
+          error: "Invalid request payload. Please try scanning the sign again.",
+        });
+        return;
+      }
+      next(err);
+    }
+  );
 
   app.get("/_health", (_req: Request, res: Response) => {
     res.status(200).send("OK");
@@ -93,14 +115,21 @@ async function startServer() {
       }
 
       let mimeType = "image/jpeg";
-      let base64Data = base64Image;
-      if (base64Image.startsWith("data:") && base64Image.includes(",")) {
-        const [header, payload] = base64Image.split(",", 2);
+      let base64Data = base64Image.trim();
+      if (base64Data.startsWith("data:") && base64Data.includes(",")) {
+        const [header, payload] = base64Data.split(",", 2);
         const match = header.match(/^data:([^;]+);base64$/i);
         if (match && match[1]) {
-          mimeType = match[1];
+          mimeType = match[1].trim().toLowerCase();
         }
-        base64Data = payload;
+        base64Data = (payload || "").trim();
+      }
+
+      if (!base64Data || !/^[A-Za-z0-9+/=_\s-]+$/.test(base64Data)) {
+        res.status(400).json({
+          error: "The captured image was empty or invalid. Please take another photo.",
+        });
+        return;
       }
 
       const locationContext =
@@ -155,16 +184,55 @@ async function startServer() {
       const MAX_RETRIES = 2;
       let lastError: unknown = null;
 
+      const parseJsonObject = (rawText: string): Record<string, unknown> => {
+        let cleaned = rawText.trim();
+        if (cleaned.startsWith("```")) {
+          cleaned = cleaned
+            .replace(/^```(?:json)?\s*/i, "")
+            .replace(/\s*```$/, "")
+            .trim();
+        }
+        const parsed = JSON.parse(cleaned);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("EMPTY_OR_INVALID_JSON");
+        }
+        return parsed as Record<string, unknown>;
+      };
+
+      const extractResponseText = (
+        response: Awaited<ReturnType<typeof ai.models.generateContent>>
+      ): string => {
+        const direct = response.text?.trim();
+        if (direct) return direct;
+
+        const parts = response.candidates?.[0]?.content?.parts;
+        if (!Array.isArray(parts)) return "";
+
+        return parts
+          .filter(
+            (part): part is { text: string; thought?: boolean } =>
+              Boolean(part) &&
+              typeof (part as { text?: unknown }).text === "string" &&
+              (part as { thought?: unknown }).thought !== true
+          )
+          .map((part) => part.text)
+          .join("")
+          .trim();
+      };
+
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
           const response = await ai.models.generateContent({
             model: MODEL_NAME,
-            contents: {
-              parts: [
-                { inlineData: { mimeType, data: base64Data } },
-                { text: prompt },
-              ],
-            },
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inlineData: { mimeType, data: base64Data } },
+                  { text: prompt },
+                ],
+              },
+            ],
             config: {
               responseMimeType: "application/json",
               responseSchema: {
@@ -230,25 +298,81 @@ async function startServer() {
             },
           });
 
-          const resultText = response.text?.trim();
+          const resultText = extractResponseText(response);
           if (!resultText) {
-            throw new Error("The AI didn't give an answer. Please try again.");
+            const candidate = response.candidates?.[0];
+            const finishReason = candidate?.finishReason || "UNKNOWN";
+            const blockReason = response.promptFeedback?.blockReason;
+            console.warn("Empty Gemini response in /api/interpret-sign:", {
+              attempt,
+              model: MODEL_NAME,
+              finishReason,
+              blockReason,
+              candidateCount: response.candidates?.length ?? 0,
+              partKeys:
+                candidate?.content?.parts?.map((p) => Object.keys(p || {})) ?? [],
+              usageMetadata: response.usageMetadata,
+            });
+
+            const blockedReasons = new Set([
+              "SAFETY",
+              "IMAGE_SAFETY",
+              "PROHIBITED_CONTENT",
+              "BLOCKLIST",
+              "SPII",
+            ]);
+            if (blockReason || blockedReasons.has(String(finishReason))) {
+              const err = new Error(
+                "The AI couldn't process this image due to safety filters. Please try a clearer photo of just the parking sign."
+              );
+              (err as { noRetry?: boolean }).noRetry = true;
+              throw err;
+            }
+
+            if (finishReason === "MAX_TOKENS") {
+              throw new Error(
+                "TRANSIENT_EMPTY: The AI response was cut off before finishing. Please try again."
+              );
+            }
+
+            throw new Error(
+              "TRANSIENT_EMPTY: The AI didn't give an answer. Please try again."
+            );
           }
 
-          const parsed = JSON.parse(resultText);
+          let parsed: Record<string, unknown>;
+          try {
+            parsed = parseJsonObject(resultText);
+          } catch (parseErr) {
+            console.warn("Invalid JSON from Gemini in /api/interpret-sign:", {
+              attempt,
+              model: MODEL_NAME,
+              snippet: resultText.slice(0, 300),
+              error:
+                parseErr instanceof Error ? parseErr.message : String(parseErr),
+            });
+            throw new Error(
+              "TRANSIENT_EMPTY: The AI didn't give an answer. Please try again."
+            );
+          }
+
           res.status(200).json(parsed);
           return;
         } catch (err: unknown) {
           lastError = err;
+          const noRetry = Boolean((err as { noRetry?: boolean })?.noRetry);
           const message =
             err instanceof Error ? err.message : String(err || "Unknown error");
           const lower = message.toLowerCase();
           const isTransient =
-            lower.includes("503") ||
-            lower.includes("overloaded") ||
-            lower.includes("unavailable") ||
-            lower.includes("429") ||
-            lower.includes("resource_exhausted");
+            !noRetry &&
+            (lower.includes("transient_empty") ||
+              lower.includes("503") ||
+              lower.includes("overloaded") ||
+              lower.includes("unavailable") ||
+              lower.includes("high demand") ||
+              lower.includes("429") ||
+              lower.includes("resource_exhausted"));
 
           if (isTransient && attempt < MAX_RETRIES) {
             const backoffTime = Math.pow(2, attempt) * 1000 + Math.random() * 500;
@@ -264,7 +388,8 @@ async function startServer() {
       console.error("Error in /api/interpret-sign:", error);
       const rawMessage =
         error instanceof Error ? error.message : String(error || "Analysis failed.");
-      const lower = rawMessage.toLowerCase();
+      const cleanMessage = rawMessage.replace(/^TRANSIENT_EMPTY:\s*/i, "");
+      const lower = cleanMessage.toLowerCase();
 
       if (
         lower.includes("permission_denied") ||
@@ -286,7 +411,12 @@ async function startServer() {
         return;
       }
 
-      if (lower.includes("503") || lower.includes("overloaded")) {
+      if (
+        lower.includes("503") ||
+        lower.includes("overloaded") ||
+        lower.includes("unavailable") ||
+        lower.includes("high demand")
+      ) {
         res.status(503).json({
           error:
             "AI is Busy. Too many people are scanning signs right now. Please wait a moment and try again.",
@@ -294,7 +424,15 @@ async function startServer() {
         return;
       }
 
-      res.status(500).json({ error: rawMessage });
+      if (lower.includes("unable to process input image")) {
+        res.status(400).json({
+          error:
+            "The captured image could not be processed. Please take a clearer photo and try again.",
+        });
+        return;
+      }
+
+      res.status(500).json({ error: cleanMessage });
     }
   });
 

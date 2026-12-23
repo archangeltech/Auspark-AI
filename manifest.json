@@ -6,14 +6,14 @@
   "categories": ["utilities", "navigation", "travel"],
   "icons": [
     {
-      "src": "/logo.svg",
-      "type": "image/svg+xml",
-      "sizes": "any",
+      "src": "/assets/aistudio/P_logo_small_03e9d8b5.png",
+      "type": "image/png",
+      "sizes": "192x192",
       "purpose": "any maskable"
     },
     {
-      "src": "/logo.svg",
-      "type": "image/svg+xml",
+      "src": "/assets/aistudio/P_logo_small_03e9d8b5.png",
+      "type": "image/png",
       "sizes": "512x512",
       "purpose": "any maskable"
     }
@@ -24,7 +24,7 @@
       "short_name": "Scan",
       "description": "Instantly scan a new parking sign",
       "url": "/",
-      "icons": [{ "src": "/logo.svg", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/aistudio/P_logo_small_03e9d8b5.png", "sizes": "192x192", "type": "image/png" }]
     }
   ],
   "start_url": ".",
