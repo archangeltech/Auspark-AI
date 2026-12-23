@@ -37,14 +37,13 @@ const AppSettingsModal: React.FC<AppSettingsModalProps> = ({ isOpen, onClose, us
   const handleDeleteCloudData = async () => {
     if (!userEmail) return;
     const confirmed = window.confirm(
-      "DELETE FEEDBACK DATA?\n\nThis will permanently delete any Issue Reports or feedback you have sent to our servers. Your local profile will also be cleared.\n\nContinue?"
+      "DELETE FEEDBACK DATA?\n\nThis will permanently delete any Issue Reports, attached report photos, and profile data linked to your email on our servers. Your local profile will also be cleared.\n\nContinue?"
     );
     if (confirmed) {
       setIsDeleting(true);
       try {
-        // We still provide a way to delete reported issues from the cloud for privacy
-        await dbService.deleteProfile(userEmail);
-        
+        const result = await dbService.deleteUserCloudData(userEmail);
+
         const keys = [
           'auspark_history_v2',
           'auspark_onboarding_done',
@@ -53,10 +52,17 @@ const AppSettingsModal: React.FC<AppSettingsModalProps> = ({ isOpen, onClose, us
         ];
         keys.forEach(k => localStorage.removeItem(k));
 
-        alert("Your cloud reports and local data have been deleted.");
+        if (!result.configured) {
+          alert("Cloud database is not configured in this build, so no cloud reports were deleted. Your local data has been cleared.");
+        } else {
+          alert(
+            `Deleted ${result.deletedReports} cloud report(s), ${result.deletedImages} image(s), your cloud profile, and local data.`
+          );
+        }
         window.location.reload();
-      } catch (err: any) {
-        alert("Deletion failed: " + err.message);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        alert("Deletion failed: " + message);
       } finally {
         setIsDeleting(false);
       }
@@ -89,7 +95,7 @@ const AppSettingsModal: React.FC<AppSettingsModalProps> = ({ isOpen, onClose, us
             )}
           </div>
         </div>
-        <div className="p-6 bg-slate-50 border-t border-slate-100 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Parking Sign Reader v1.1.4</p></div>
+        <div className="p-6 bg-slate-50 border-t border-slate-100 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Parking Sign Reader v1.1.5</p></div>
       </div>
     </div>
   );

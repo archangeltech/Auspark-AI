@@ -21,7 +21,7 @@ const HISTORY_KEY = 'auspark_history_v2';
 const ONBOARDING_KEY = 'auspark_onboarding_done';
 const PROFILE_KEY = 'auspark_profile_v3'; 
 const LEGAL_ACCEPTED_KEY = 'auspark_legal_accepted_v1';
-const APP_VERSION = '1.1.4';
+const APP_VERSION = '1.1.5';
 const MAX_HISTORY_ITEMS = 8; 
 
 const LOADING_MESSAGES = [
@@ -219,7 +219,19 @@ const App: React.FC = () => {
   const getLocation = async (): Promise<{ lat: number; lng: number } | undefined> => {
     try {
       if (Capacitor.isNativePlatform()) {
-        const coordinates = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 5000 });
+        let permissions = await Geolocation.checkPermissions();
+        if (permissions.location !== 'granted' && permissions.coarseLocation !== 'granted') {
+          permissions = await Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+        }
+        const hasFine = permissions.location === 'granted';
+        const hasCoarse = permissions.coarseLocation === 'granted';
+        if (!hasFine && !hasCoarse) {
+          return undefined;
+        }
+        const coordinates = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: hasFine,
+          timeout: 5000,
+        });
         return { lat: coordinates.coords.latitude, lng: coordinates.coords.longitude };
       } else {
         return new Promise((resolve) => {

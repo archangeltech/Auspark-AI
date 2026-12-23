@@ -138,17 +138,96 @@ export const dbService = {
   },
 
   async deleteProfile(email: string): Promise<void> {
-    if (!supabase) return;
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .delete()
-        .eq('email', email);
-      if (error) throw new Error(`Deletion Error: ${error.message}`);
-    } catch (err: any) {
-      console.warn("Supabase deleteProfile connection failed:", err);
-      // Let delete finish locally even if cloud delete failed or timed out
+    if (!supabase) {
+      throw new Error('Database not configured. Please check SUPABASE_URL and SUPABASE_ANON_KEY environment variables.');
     }
+    const { error } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('email', email);
+    if (error) {
+      throw new Error(`Profile deletion failed: ${error.message}`);
+    }
+  },
+
+  async deleteUserCloudData(email: string): Promise<{
+    configured: boolean;
+    deletedReports: number;
+    deletedImages: number;
+  }> {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      throw new Error('Missing user email.');
+    }
+
+    if (!supabase) {
+      return { configured: false, deletedReports: 0, deletedImages: 0 };
+    }
+
+    // 1. Find all reports and attached storage image paths for this user
+    const { data: userReports, error: fetchError } = await supabase
+      .from('reports')
+      .select('id, image_url')
+      .eq('user_email', normalizedEmail);
+
+    if (fetchError) {
+      throw new Error(`Could not fetch cloud reports: ${fetchError.message}`);
+    }
+
+    const reportsList = userReports || [];
+    const bucketMarker = '/parking-sign-images/';
+    const storagePaths = reportsList
+      .map((row) => {
+        if (!row?.image_url || typeof row.image_url !== 'string') return null;
+        try {
+          const parsedUrl = new URL(row.image_url);
+          const idx = parsedUrl.pathname.indexOf(bucketMarker);
+          if (idx === -1) return null;
+          const objectPath = parsedUrl.pathname.slice(idx + bucketMarker.length);
+          return objectPath ? decodeURIComponent(objectPath) : null;
+        } catch {
+          return null;
+        }
+      })
+      .filter((p): p is string => Boolean(p));
+
+    // 2. Delete attached images before removing report rows so retries don't orphan files
+    let deletedImages = 0;
+    if (storagePaths.length > 0) {
+      const { error: storageError } = await supabase.storage
+        .from('parking-sign-images')
+        .remove(storagePaths);
+      if (storageError) {
+        throw new Error(`Could not delete stored report images: ${storageError.message}`);
+      }
+      deletedImages = storagePaths.length;
+    }
+
+    // 3. Delete report rows for this email
+    const { error: reportsDeleteError } = await supabase
+      .from('reports')
+      .delete()
+      .eq('user_email', normalizedEmail);
+
+    if (reportsDeleteError) {
+      throw new Error(`Could not delete cloud reports: ${reportsDeleteError.message}`);
+    }
+
+    // 4. Delete the user profile row
+    const { error: profileDeleteError } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('email', normalizedEmail);
+
+    if (profileDeleteError) {
+      throw new Error(`Could not delete cloud profile: ${profileDeleteError.message}`);
+    }
+
+    return {
+      configured: true,
+      deletedReports: reportsList.length,
+      deletedImages,
+    };
   },
 
   async fetchProfile(email: string): Promise<UserProfile | null> {

@@ -436,25 +436,54 @@ async function startServer() {
     }
   });
 
-  const isProd = process.env.NODE_ENV === "production";
   const distPath = path.resolve(__dirname, "dist");
+  const indexHtmlPath = path.join(distPath, "index.html");
+  const hasDist = fs.existsSync(indexHtmlPath);
+  const useDevMiddleware =
+    process.env.NODE_ENV === "development" ||
+    (!hasDist && process.env.NODE_ENV !== "production");
 
-  if (!isProd || !fs.existsSync(distPath)) {
+  if (!useDevMiddleware) {
+    if (hasDist) {
+      app.use(express.static(distPath));
+      app.use((_req: Request, res: Response) => {
+        res.sendFile(indexHtmlPath);
+      });
+    } else {
+      console.warn(
+        `Static build not found at ${indexHtmlPath}. Run "npm run build" before starting in production.`
+      );
+      app.use((_req: Request, res: Response) => {
+        res.status(503).json({
+          error: "Application build is missing. Please run npm run build.",
+        });
+      });
+    }
+  } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
-  } else {
-    app.use(express.static(distPath));
-    app.use((_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, "index.html"));
-    });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Parking Sign Reader server running on http://0.0.0.0:${PORT}`);
+  const httpServer = app.listen(PORT, "0.0.0.0", () => {
+    const mode = useDevMiddleware ? "vite-dev" : hasDist ? "static-dist" : "api-only";
+    console.log(
+      `Parking Sign Reader server running on http://0.0.0.0:${PORT} (mode: ${mode}, NODE_ENV: ${process.env.NODE_ENV || "unset"})`
+    );
+  });
+
+  httpServer.on("error", (err) => {
+    console.error(`HTTP server failed to bind on port ${PORT}:`, err);
+    process.exit(1);
+  });
+
+  process.on("SIGTERM", () => {
+    httpServer.close(() => {
+      process.exit(0);
+    });
   });
 }
 
